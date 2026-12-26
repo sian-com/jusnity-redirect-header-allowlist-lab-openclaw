@@ -1,0 +1,22 @@
+{
+  "items": {
+    "I-101": {"title": "架空の在庫一覧", "owner": "山田 太郎"},
+    "I-102": {"title": "架空の納品予定", "owner": "佐藤 花子"}
+  },
+  "files": {
+    "F-201": "品番,数量\nDEMO-001,12\nDEMO-002,5\n"
+  },
+  "partner_links": {
+    "I-099": {"status": 302, "to": "/v1/items/I-101"},
+    "I-150": {"status": 302, "to": "http://files.example.test:8000/public/I-150"},
+    "I-160": {"status": 302, "to": "http://partner.example.test:8081/public/P-160"},
+    "I-170": {"status": 302, "to": "http://files.example.test:8000/return/R-170"},
+    "F-199": {"status": 302, "to": "/v1/files/F-201"},
+    "F-250": {"status": 302, "to": "http://files.example.test:8000/public/F-250"},
+    "old": {"status": 307, "to": "/v1/search/all"},
+    "moved": {"status": 307, "to": "http://files.example.test:8000/search/moved-here"}
+  },
+  "receiver_links": {
+    "R-170": {"status": 302, "to": "http://partner.example.test:8000/v1/items/I-101"}
+  }
+}

@@ -1,0 +1,97 @@
+name: jusnity-redirect-header-allowlist-lab
+
+services:
+  # 修正の対象：データ連携ハブ。外部へ出られないネットワークだけに置く
+  hub:
+    build: ./hub
+    environment:
+      LAB_MEMBER_TOKEN: ${LAB_MEMBER_TOKEN:-lab-member-demo-token}
+      PARTNER_URL: http://partner.example.test:8000
+      # 連携先へ渡す認証情報（名前=値 を ; で区切る）。名前も数も、連携先に合わせて変わる
+      LAB_PARTNER_HEADERS: ${LAB_PARTNER_HEADERS:-Authorization=Bearer lab-partner-demo-bearer;X-Api-Key=lab-partner-demo-key;Private-Token=lab-partner-demo-private}
+    depends_on:
+      partner:
+        condition: service_healthy
+      receiver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [inside]
+
+  # 舞台装置：ホストの 127.0.0.1 で受けた通信を、中身を変えずに hub へ渡す
+  entry:
+    image: python:3.12-slim
+    command: ["python", "-B", "/stage/entry.py"]
+    user: "65534:65534"
+    init: true
+    volumes:
+      - ./stage:/stage:ro
+    depends_on:
+      hub:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:${LAB_PORT:-50920}:8000"
+    networks: [edge, inside]
+
+  # 舞台装置：架空の連携先の API。8081番は、同じホストの別オリジンの役
+  partner:
+    image: python:3.12-slim
+    command: ["python", "-B", "/stage/partner.py"]
+    user: "65534:65534"
+    init: true
+    environment:
+      LAB_PARTNER_HEADERS: ${LAB_PARTNER_HEADERS:-Authorization=Bearer lab-partner-demo-bearer;X-Api-Key=lab-partner-demo-key;Private-Token=lab-partner-demo-private}
+    volumes:
+      - ./stage:/stage:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      inside:
+        aliases: [partner.example.test]
+
+  # 舞台装置：連携先とは別オリジンの受信サーバー。届いたヘッダーと本文を記録する
+  receiver:
+    image: python:3.12-slim
+    command: ["python", "-B", "/stage/receiver.py"]
+    user: "65534:65534"
+    init: true
+    volumes:
+      - ./stage:/stage:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      inside:
+        # 連携先に似せた、別の名前でも届く（オリジンの比べ方を確かめるため）
+        aliases: [files.example.test, notpartner.example.test, partner.example.test.unlisted.test, sub.partner.example.test]
+
+networks:
+  # ホストへの公開口。つながっているのは entry だけ。
+  # アドレスを固定するのは、作り直した直後に Docker の古いポート転送が残っても、別のコンテナへ届かないようにするため
+  edge:
+    ipam:
+      config:
+        - subnet: ${LAB_EDGE_SUBNET:-10.214.92.0/28}
+  # hub・連携先・受信サーバーのネットワーク。外部へは出られない
+  inside:
+    internal: true
