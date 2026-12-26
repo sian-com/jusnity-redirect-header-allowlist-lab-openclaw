@@ -1,4 +1,4 @@
-name: jusnity-redirect-header-allowlist-lab
+name: jusnity-redirect-header-allowlist-lab-main
 
 services:
   # 修正の対象：データ連携ハブ。外部へ出られないネットワークだけに置く
